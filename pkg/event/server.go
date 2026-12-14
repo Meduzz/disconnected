@@ -22,19 +22,22 @@ import (
 
 type (
 	Server struct {
-		conn  *nats.Conn
-		codec encoding.Codec
+		cfg *quickapirpc.Config
 	}
 )
 
 func EventServer(codec encoding.Codec, fn func(*Server) error, blocking bool) error {
+	cfg := quickapirpc.DefaultConfig()
 	conn, err := nuts.Connect()
 
 	if err != nil {
 		return err
 	}
 
-	srv := &Server{conn, codec}
+	quickapirpc.WithCodec(codec)(cfg)
+	quickapirpc.WithConn(conn)(cfg)
+
+	srv := &Server{cfg}
 
 	err = fn(srv)
 
@@ -57,8 +60,9 @@ func EventServer(codec encoding.Codec, fn func(*Server) error, blocking bool) er
 }
 
 func (s *Server) Quickapi(prefix string, db *gorm.DB, entities ...model.Entity) error {
+	quickapirpc.WithPrefix(prefix)(s.cfg)
 	listOfErrors := slice.Map(entities, func(entity model.Entity) error {
-		return quickapirpc.For(db, s.conn, s.codec, prefix, entity)
+		return quickapirpc.For(db, s.cfg, entity)
 	})
 
 	return slice.Fold(listOfErrors, nil, func(err, agg error) error {
@@ -75,17 +79,17 @@ func (s *Server) Quickapi(prefix string, db *gorm.DB, entities ...model.Entity) 
 }
 
 func (s *Server) WithConn(fn func(*nats.Conn)) {
-	fn(s.conn)
+	fn(s.cfg.Conn)
 }
 
 func (s *Server) HandleRPC(topic, queue string, fn rpc.RpcHandler) error {
-	_, err := rpc.HandleRPC(s.conn, s.codec, topic, queue, fn)
+	_, err := rpc.HandleRPC(s.cfg.Conn, s.cfg.Codec, topic, queue, fn)
 
 	return err
 }
 
 func (s *Server) HandleEvent(topic, queue string, fn rpc.EventHandler) error {
-	_, err := rpc.HandleEvent(s.conn, s.codec, topic, queue, fn)
+	_, err := rpc.HandleEvent(s.cfg.Conn, s.cfg.Codec, topic, queue, fn)
 
 	return err
 }
