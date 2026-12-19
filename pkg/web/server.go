@@ -19,23 +19,34 @@ import (
 
 type (
 	Server struct {
-		srv *gin.Engine
+		srv  *gin.Engine
+		port string
 	}
 )
 
 func HttpServer(fn func(*Server) error) error {
 	srv := gin.Default()
 
-	s := &Server{srv: srv}
+	s := &Server{
+		srv:  srv,
+		port: "8080",
+	}
+
 	err := fn(s)
 
 	if err != nil {
 		return err
 	}
 
-	port := utilz.Env("PORT", "8080")
+	port := utilz.Env("PORT", s.port)
 
 	return srv.Run(fmt.Sprintf(":%s", port))
+}
+
+// WithPort - override the default port (DefaultPort) the http server listens on.
+// A PORT env variable still takes precedence.
+func (s *Server) WithPort(port int) {
+	s.port = fmt.Sprintf("%d", port)
 }
 
 // Quickapi - mount entities at mount prefixed by contextPath if not present.
